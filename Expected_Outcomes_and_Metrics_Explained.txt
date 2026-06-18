@@ -1,0 +1,585 @@
+================================================================================
+EXPECTED OUTCOMES & EVALUATION METRICS — EXPLAINED FOR OUR PROJECT
+================================================================================
+Topic: Toxic Comment Classification
+Dataset: dataset.csv (223,549 comments)
+Target: toxic (0 = non-toxic, 1 = toxic)
+Group: Muhammad Wahab, WALEED KHALID, SYED ZAIN UL ABIDEEN GILLANI
+
+This document explains each required expected outcome and each evaluation
+metric. For every item: (1) general definition, (2) how it applies to our
+toxic comment classification project.
+
+================================================================================
+PART 1 — EXPECTED OUTCOME: EDA
+================================================================================
+
+STATEMENT (from Project.docx):
+"A clear understanding of dataset structure, quality, trends, and
+relationships between variables."
+
+--------------------------------------------------------------------------------
+1.1 GENERAL DEFINITION — What this outcome means
+--------------------------------------------------------------------------------
+
+Exploratory Data Analysis (EDA) is the first stage of any ML project. The goal
+is to explore raw data BEFORE building models, so you understand:
+
+  • STRUCTURE   — How many rows/columns exist, what each column represents,
+                  and what data types they have (text, number, category).
+
+  • QUALITY     — Whether data is complete (missing values?), unique (duplicates?),
+                  and trustworthy enough for modeling.
+
+  • TRENDS      — Patterns in the data over time or across categories, such as
+                  how the target variable is distributed (e.g., mostly non-toxic
+                  vs. few toxic comments).
+
+  • RELATIONSHIPS — How variables relate to each other (correlation, co-occurrence).
+                  Example: if two features always move together, one may be redundant.
+
+Without EDA, you risk training on bad data, missing imbalance problems, or
+using features that leak the answer (data leakage).
+
+--------------------------------------------------------------------------------
+1.2 IN OUR PROJECT — How we achieved this outcome
+--------------------------------------------------------------------------------
+
+DATASET STRUCTURE:
+  • 223,549 rows (individual comments), 11 columns
+  • Columns include: id, comment_text (raw text), toxic (target), five related
+    toxicity labels (severe_toxic, obscene, threat, insult, identity_hate),
+    and token metadata (input_word_ids, input_mask, all_segment_id)
+  • Problem type detected: binary classification (toxic vs. non-toxic)
+
+DATA QUALITY:
+  • Missing values: NONE in any column — dataset is fully complete
+  • Duplicate rows: 0 (0.00%) — every row is a unique comment
+  • Conclusion: High-quality raw data; no cleaning needed for missing/duplicates
+
+TRENDS (Target distribution):
+  • Non-toxic (0): 202,165 comments → 90.43%
+  • Toxic (1):      21,384 comments →  9.57%
+  • Imbalance ratio: 0.1058 (minority/majority)
+  • Trend: Vast majority of comments are non-toxic; toxic class is rare
+  • Skewness: Target is right-skewed (~90% zeros) — typical for moderation data
+  • Mean comment length: ~391 characters; median ~203 characters
+
+RELATIONSHIPS BETWEEN VARIABLES:
+  • Correlation heatmap showed toxic correlates strongly with:
+      obscene (r ≈ 0.70), insult (r ≈ 0.67)
+  • This proves sibling labels must NOT be used as features (label leakage)
+  • word_count and active_tokens were highly correlated with each other
+      → one was dropped during preprocessing
+  • Text (comment_text) is the main predictive signal; numeric metadata alone
+    is insufficient for good classification
+
+VISUALIZATIONS USED IN EDA:
+  • Histograms — distribution of numeric features
+  • Box plots — outlier detection
+  • Heatmaps — feature correlation matrix
+  • Pair plots — pairwise feature relationships
+  • Count plots — class distribution of toxic vs. non-toxic
+
+WHAT WE LEARNED (summary for viva):
+  "Our EDA gave a clear picture: the dataset is structurally sound and clean,
+  but severely imbalanced. Text content drives toxicity detection. Related
+  label columns must be excluded to avoid leakage. Outliers exist in numeric
+  features and need winsorization before modeling."
+
+================================================================================
+PART 2 — EXPECTED OUTCOME: PREPROCESSING
+================================================================================
+
+STATEMENT (from Project.docx):
+"A clean, structured, and machine-learning-ready dataset."
+
+--------------------------------------------------------------------------------
+2.1 GENERAL DEFINITION — What this outcome means
+--------------------------------------------------------------------------------
+
+Raw data is rarely ready for ML algorithms. Preprocessing transforms it into
+a format models can use:
+
+  • CLEAN       — No missing values, duplicates removed, outliers treated,
+                  invalid columns dropped.
+
+  • STRUCTURED  — Consistent data types; text converted to numbers; categories
+                  encoded; features and target (X and y) clearly separated.
+
+  • ML-READY    — Fixed-size numeric feature matrix; train/test split done;
+                  scaling applied correctly; class imbalance addressed;
+                  no data leakage from test set into training.
+
+A machine-learning-ready dataset means you can call model.fit(X_train, y_train)
+without errors and trust that evaluation on X_test is fair.
+
+--------------------------------------------------------------------------------
+2.2 IN OUR PROJECT — How we achieved this outcome
+--------------------------------------------------------------------------------
+
+CLEANING:
+  • Removed 0 duplicate rows (none existed)
+  • Dropped unusable columns: id, comment_text (after TF-IDF), input_word_ids,
+    all_segment_id
+  • Dropped sibling labels (leakage): severe_toxic, obscene, threat, insult,
+    identity_hate
+  • Median/mode imputation pipeline ready (not needed — no missing values)
+  • IQR winsorization capped 2,491,505 extreme numeric values
+
+STRUCTURING:
+  • TF-IDF: 500 numeric features extracted from comment_text
+  • Label encoding applied to input_mask
+  • Target column (toxic) separated from feature matrix
+  • Dropped redundant features: word_count, active_tokens (correlation > 0.95)
+  • Final feature matrix: numeric only, suitable for tree-based models
+
+ML-READINESS:
+  • Train/test split: 80% train (~178,839) / 20% test (~44,710)
+  • Stratified split — preserves 90.43% / 9.57% ratio in both sets
+  • StandardScaler fit on TRAINING data only, then applied to test
+  • Class imbalance handled via balanced class weights in models
+  • random_state=42 for reproducibility
+
+WHAT WE LEARNED (summary for viva):
+  "After preprocessing, raw comments became a 500-feature TF-IDF numeric matrix
+  with no leakage, no missing data, scaled features, and a proper stratified
+  train/test split. The dataset was fully ready for ensemble model training."
+
+================================================================================
+PART 3 — EXPECTED OUTCOME: ENSEMBLE MODELS
+================================================================================
+
+STATEMENT (from Project.docx):
+"Development of robust predictive models with improved accuracy and
+generalization."
+
+--------------------------------------------------------------------------------
+3.1 GENERAL DEFINITION — What this outcome means
+--------------------------------------------------------------------------------
+
+  • ROBUST MODEL — Performs consistently across different data samples; not
+    easily broken by noise or small changes in input.
+
+  • PREDICTIVE MODEL — Learns patterns from training data to predict unseen
+    labels (here: toxic or non-toxic).
+
+  • IMPROVED ACCURACY — Correct predictions on test data are higher than a
+    simple baseline (e.g., always predicting the majority class).
+
+  • GENERALIZATION — Model performs well on NEW, unseen data (test set), not
+    just on data it was trained on. Good generalization = low overfitting.
+
+ENSEMBLE METHODS combine multiple models to improve robustness:
+  • Random Forest — many trees vote (bagging)
+  • XGBoost / LightGBM — sequential boosting with regularization
+  • Voting — average predictions from multiple models
+  • Stacking — meta-model learns to combine base model outputs
+
+Hyperparameter tuning (RandomizedSearchCV + cross-validation) further improves
+accuracy and generalization by finding optimal model settings.
+
+--------------------------------------------------------------------------------
+3.2 IN OUR PROJECT — How we achieved this outcome
+--------------------------------------------------------------------------------
+
+MODELS TRAINED (5 ensemble models):
+  1. Random Forest      — bagging, 216 trees, tuned on CPU
+  2. XGBoost            — gradient boosting, GPU-accelerated
+  3. LightGBM           — gradient boosting, GPU-accelerated
+  4. Voting Classifier  — soft vote of RF + XGBoost + LightGBM
+  5. Stacking Classifier — meta-learner on top of the three base models
+
+HYPERPARAMETER TUNING:
+  • RandomizedSearchCV with 5-fold cross-validation
+  • Scoring metric: F1 (weighted) — appropriate for imbalanced data
+  • Best parameters saved for each base model (see report Section 6)
+
+ACCURACY ACHIEVED (test set):
+  • Random Forest: 87.24% accuracy (best)
+  • Voting:        84.45%
+  • XGBoost:       83.19%
+  • LightGBM:      81.20%
+  • Stacking:      74.93%
+
+  Baseline (always predict non-toxic): ~90.43% accuracy but 0% toxic recall
+  → Our models achieve strong overall accuracy WHILE also detecting some toxic
+    comments (toxic F1 ~32% for Random Forest)
+
+GENERALIZATION EVIDENCE:
+  • Metrics reported on held-out 20% test set (never seen during training)
+  • 5-fold CV used during tuning to avoid overfitting to one train split
+  • Regularization in XGBoost/LightGBM (reg_alpha, reg_lambda)
+  • Tree depth limits and min_samples_leaf prevent over-deep trees
+  • StandardScaler fit on train only — no test leakage
+
+WHY ENSEMBLES FOR TOXIC COMMENT DETECTION:
+  • Text features are high-dimensional and sparse (TF-IDF)
+  • Different models capture different word patterns
+  • Bagging (RF) reduces variance; boosting (XGB/LGBM) reduces bias
+  • Voting/Stacking combine complementary strengths
+
+WHAT WE LEARNED (summary for viva):
+  "We developed five tuned ensemble models. Random Forest generalized best on
+  unseen test data with 87.24% accuracy and 74.28% ROC-AUC. Ensembles improved
+  robustness, though Voting/Stacking did not beat RF on overall metrics."
+
+================================================================================
+PART 4 — EXPECTED OUTCOME: MODEL SELECTION
+================================================================================
+
+STATEMENT (from Project.docx):
+"Selection and justification of the best model based on quantitative
+performance metrics."
+
+--------------------------------------------------------------------------------
+4.1 GENERAL DEFINITION — What this outcome means
+--------------------------------------------------------------------------------
+
+After training multiple models, you must:
+
+  1. MEASURE each model using objective numerical metrics (not gut feeling)
+  2. COMPARE all models on the same test set under the same conditions
+  3. SELECT the best-performing model for your task goals
+  4. JUSTIFY why that model was chosen — explain which metrics mattered and why
+
+Justification requires more than "highest accuracy." For imbalanced problems,
+you must also consider precision, recall, F1, and ROC-AUC — especially for
+the minority class (toxic comments in our case).
+
+--------------------------------------------------------------------------------
+4.2 IN OUR PROJECT — How we achieved this outcome
+--------------------------------------------------------------------------------
+
+COMPARISON METHOD:
+  • All 5 models evaluated on the same 20% test set
+  • Same preprocessing pipeline applied to all
+  • Metrics computed: Accuracy, Precision, Recall, F1, ROC-AUC
+  • Additional toxic-class metrics: Precision (Toxic), Recall (Toxic), F1 (Toxic)
+  • Confusion matrices and ROC curves plotted per model in notebook
+  • Models ranked by overall F1-score (primary metric for imbalanced data)
+
+RANKING (best to worst by F1):
+  Rank 1 — Random Forest  (F1: 87.12%, ROC-AUC: 74.28%)
+  Rank 2 — Voting         (F1: 85.45%, ROC-AUC: 73.07%)
+  Rank 3 — LightGBM       (F1: 83.50%, ROC-AUC: 72.54%)
+  Rank 4 — Stacking       (F1: 79.41%, ROC-AUC: 71.50%)
+  Rank 5 — XGBoost        (F1: 84.48%, ROC-AUC: 70.12%)
+
+SELECTED BEST MODEL: Random Forest
+
+JUSTIFICATION:
+  • Highest overall F1-score (87.12%) — best balance of precision and recall
+  • Highest accuracy (87.24%) among all models
+  • Highest ROC-AUC (74.28%) — best at ranking toxic above non-toxic
+  • Best toxic-class F1 (31.84%) among competitive models
+  • Stable bagging ensemble; handles sparse TF-IDF features well
+  • Simpler and faster at inference than Stacking (which had lower accuracy)
+
+WHEN A DIFFERENT MODEL MIGHT BE PREFERRED:
+  • If catching MORE toxic comments matters most → Stacking (51.78% toxic recall)
+  • If balance of speed and toxic recall → LightGBM (42.47% toxic recall)
+
+WHAT WE LEARNED (summary for viva):
+  "We selected Random Forest as the best model because it achieved the highest
+  F1, accuracy, and ROC-AUC on the test set. The choice is justified by
+  quantitative comparison of all five models, not subjective preference."
+
+================================================================================
+PART 5 — EVALUATION METRICS (DEFINITION + OUR PROJECT)
+================================================================================
+
+All metrics below were computed on the held-out TEST SET (20% of data).
+Our project is BINARY CLASSIFICATION: toxic (1) vs. non-toxic (0).
+
+Confusion matrix terms (used in all formulas):
+  TP = True Positive  — model correctly predicted TOXIC
+  TN = True Negative  — model correctly predicted NON-TOXIC
+  FP = False Positive — model predicted toxic, but comment was non-toxic
+  FN = False Negative — model predicted non-toxic, but comment WAS toxic
+
+--------------------------------------------------------------------------------
+5.1 ACCURACY
+--------------------------------------------------------------------------------
+
+DEFINITION:
+  Accuracy = (TP + TN) / (TP + TN + FP + FN)
+
+  The proportion of ALL predictions that were correct (both toxic and non-toxic).
+
+INTERPRETATION:
+  • Range: 0% to 100% (0.0 to 1.0)
+  • High accuracy = most predictions are correct overall
+  • LIMITATIONS: Misleading on imbalanced data. A model predicting "always
+    non-toxic" gets ~90% accuracy in our dataset but catches zero toxic comments.
+
+IN OUR PROJECT:
+  Random Forest Accuracy: 87.24%
+  → Out of ~44,710 test comments, about 87.24% were classified correctly.
+
+  All models' accuracy:
+    Random Forest: 87.24%  |  Voting: 84.45%  |  XGBoost: 83.19%
+    LightGBM: 81.20%       |  Stacking: 74.93%
+
+  Why accuracy alone is not enough for us:
+    90% of data is non-toxic. High accuracy can hide poor toxic detection.
+    We therefore also report F1, toxic-class recall, and ROC-AUC.
+
+--------------------------------------------------------------------------------
+5.2 PRECISION
+--------------------------------------------------------------------------------
+
+DEFINITION:
+  Precision = TP / (TP + FP)
+
+  Of all comments the model PREDICTED as toxic, what fraction were ACTUALLY
+  toxic?
+
+  Also called: Positive Predictive Value (PPV)
+
+INTERPRETATION:
+  • High precision = few false alarms (few innocent comments flagged as toxic)
+  • Low precision = many false positives (moderation system flags too many
+    safe comments)
+  • "When we say toxic, how often are we right?"
+
+IN OUR PROJECT:
+  Random Forest Precision (weighted): 87.00%
+  Random Forest Precision (Toxic class only): 32.53%
+
+  Toxic-class precision 32.53% means:
+    When Random Forest flags a comment as toxic, only about 1 in 3 is actually
+    toxic. The rest are false positives (non-toxic comments incorrectly flagged).
+
+  Comparison across models (Toxic precision):
+    Random Forest: 32.53%  (best among base models)
+    Voting:        26.73%
+    XGBoost:       23.44%
+    LightGBM:      23.39%
+    Stacking:      19.48%  (lowest — flags many non-toxic as toxic)
+
+  In content moderation: low toxic precision = moderators waste time reviewing
+  innocent comments that were incorrectly flagged.
+
+--------------------------------------------------------------------------------
+5.3 RECALL
+--------------------------------------------------------------------------------
+
+DEFINITION:
+  Recall = TP / (TP + FN)
+
+  Also called: Sensitivity or True Positive Rate (TPR)
+
+  Of all comments that were ACTUALLY toxic, what fraction did the model
+  successfully DETECT?
+
+INTERPRETATION:
+  • High recall = catches most toxic comments (few slip through)
+  • Low recall = many toxic comments missed (dangerous for moderation)
+  • "Of all real toxic comments, how many did we find?"
+
+IN OUR PROJECT:
+  Random Forest Recall (weighted): 87.24%
+  Random Forest Recall (Toxic class only): 31.17%
+
+  Toxic-class recall 31.17% means:
+    Random Forest catches only about 31% of all truly toxic comments.
+    ~69% of toxic comments are missed (classified as non-toxic) — this is the
+    main weakness of our project due to class imbalance.
+
+  Comparison across models (Toxic recall):
+    Stacking:      51.78%  (highest — catches most toxic, but many false alarms)
+    LightGBM:      42.47%
+    Voting:        35.98%
+    XGBoost:       33.47%
+    Random Forest: 31.17%
+
+  Trade-off: Stacking has highest toxic recall but lowest accuracy (74.93%)
+  because it generates many false positives.
+
+  In content moderation: missing toxic comments (FN) is often worse than
+  falsely flagging safe ones (FP) — so recall on toxic class is critical.
+
+--------------------------------------------------------------------------------
+5.4 F1-SCORE
+--------------------------------------------------------------------------------
+
+DEFINITION:
+  F1 = 2 × (Precision × Recall) / (Precision + Recall)
+
+  The harmonic mean of precision and recall. Balances both metrics into one
+  number.
+
+INTERPRETATION:
+  • Range: 0% to 100%
+  • High F1 = good balance between precision and recall
+  • Penalizes models that are good at only one (e.g., high recall but terrible
+    precision)
+  • Better than accuracy for imbalanced datasets
+  • If precision or recall is zero, F1 is zero
+
+  Weighted F1: averages F1 across classes, weighted by class frequency.
+  Toxic F1: F1 computed only for the toxic (minority) class.
+
+IN OUR PROJECT:
+  Random Forest F1 (weighted): 87.12%  ← BEST MODEL (ranking metric)
+  Random Forest F1 (Toxic class): 31.84%
+
+  All models F1 (weighted):
+    Random Forest: 87.12%  |  Voting: 85.45%  |  XGBoost: 84.48%
+    LightGBM: 83.50%       |  Stacking: 79.41%
+
+  Why we used F1 for model ranking and hyperparameter tuning:
+    Accuracy is inflated by the 90% non-toxic majority. F1 accounts for both
+    false positives and false negatives, making it a fairer metric for our
+    imbalanced toxic comment problem.
+
+  Toxic F1 ~32% tells us: even our best model struggles on the minority class,
+  which is the core challenge we document in conclusions and future improvements.
+
+--------------------------------------------------------------------------------
+5.5 CONFUSION MATRIX
+--------------------------------------------------------------------------------
+
+DEFINITION:
+  A table showing the count of correct and incorrect predictions for each
+  class. For binary classification (our project):
+
+                    PREDICTED
+                 Non-toxic   Toxic
+  ACTUAL  Non-toxic   TN        FP
+          Toxic        FN        TP
+
+  • TN (True Negative):  Correctly identified non-toxic comments
+  • TP (True Positive):  Correctly identified toxic comments
+  • FP (False Positive): Non-toxic comment wrongly flagged as toxic
+  • FN (False Negative): Toxic comment wrongly passed as non-toxic
+
+INTERPRETATION:
+  • Diagonal (TN + TP) = correct predictions
+  • Off-diagonal (FP + FN) = errors
+  • For moderation: FN is the most dangerous error (toxic content goes live)
+  • FP creates extra work for human moderators but is safer than FN
+
+IN OUR PROJECT:
+  Confusion matrices were generated and displayed in ML_Project.ipynb for
+  EACH of the 5 models (Random Forest, XGBoost, LightGBM, Voting, Stacking).
+
+  Expected pattern for our models:
+    • Large TN — most non-toxic comments correctly classified (drives high
+      accuracy because 90% of data is non-toxic)
+    • Small TP — relatively few toxic comments correctly caught
+    • FN — significant number of missed toxic comments (explains low toxic recall)
+    • FP — some non-toxic comments incorrectly flagged
+
+  Stacking's confusion matrix would show:
+    More TP and fewer FN (higher toxic recall 51.78%)
+    But more FP (lower precision 19.48% and lower accuracy 74.93%)
+
+  Random Forest's confusion matrix would show:
+    Best overall balance — highest TN + TP combined proportion
+    Moderate TP, moderate FN — explains 31% toxic recall
+
+  Example viva explanation:
+    "Our Random Forest confusion matrix shows strong performance on the majority
+    non-toxic class (large TN) but misses about 69% of toxic comments (FN),
+    which is why we report toxic-specific recall and F1 separately from accuracy."
+
+--------------------------------------------------------------------------------
+5.6 ROC-AUC CURVE
+--------------------------------------------------------------------------------
+
+DEFINITION:
+
+  ROC = Receiver Operating Characteristic curve
+  AUC = Area Under the ROC Curve
+
+  The ROC curve plots:
+    • X-axis: False Positive Rate (FPR) = FP / (FP + TN)
+    • Y-axis: True Positive Rate (TPR) = Recall = TP / (TP + FN)
+
+  At each possible classification threshold (not just 0.5), the model's TPR
+  and FPR are computed and plotted. The curve shows the trade-off between
+  catching toxic comments (TPR) vs. falsely flagging safe ones (FPR).
+
+  AUC summarizes the entire curve into one number:
+    • AUC = 1.0 → perfect classifier
+    • AUC = 0.5 → random guessing (diagonal line)
+    • AUC > 0.5 → better than random
+
+INTERPRETATION:
+  • Threshold-independent — unlike accuracy, not tied to one cutoff
+  • Less sensitive to class imbalance than accuracy
+  • Measures ranking ability: "Can the model rank a random toxic comment
+    higher than a random non-toxic comment?"
+  • Higher AUC = better separability between classes
+
+IN OUR PROJECT:
+  ROC curves plotted in notebook for each model (binary classification).
+
+  AUC scores (test set):
+    Random Forest: 74.28%  ← BEST
+    Voting:        73.07%
+    LightGBM:      72.54%
+    Stacking:      71.50%
+    XGBoost:       70.12%
+
+  Random Forest AUC 74.28% means:
+    There is a 74.28% probability that the model assigns a higher toxic
+    probability to a randomly chosen toxic comment than to a randomly chosen
+    non-toxic comment.
+
+  Why AUC matters for our project:
+    Accuracy (87%) looks good but toxic F1 (32%) is low. AUC (74%) gives a
+    more honest picture — the model has decent ranking ability but is not
+    excellent at the minority class. AUC helps justify that the model learned
+    something meaningful beyond majority-class guessing.
+
+  Using ROC for threshold tuning (future improvement):
+    By moving the classification threshold below 0.5, we could increase toxic
+    recall (catch more toxic) at the cost of more false positives — the ROC
+    curve visualizes this trade-off.
+
+================================================================================
+PART 6 — SUMMARY TABLE (ALL METRICS, ALL MODELS)
+================================================================================
+
+Model          | Accuracy | Precision | Recall | F1     | Prec(Tox) | Rec(Tox) | F1(Tox) | ROC-AUC
+---------------|----------|-----------|--------|--------|-----------|----------|---------|--------
+Random Forest  | 87.24%   | 87.00%    | 87.24% | 87.12% | 32.53%    | 31.17%   | 31.84%  | 74.28%
+Voting         | 84.45%   | 86.64%    | 84.45% | 85.45% | 26.73%    | 35.98%   | 30.67%  | 73.07%
+LightGBM       | 81.20%   | 86.66%    | 81.20% | 83.50% | 23.39%    | 42.47%   | 30.16%  | 72.54%
+Stacking       | 74.93%   | 86.71%    | 74.93% | 79.41% | 19.48%    | 51.78%   | 28.31%  | 71.50%
+XGBoost        | 83.19%   | 86.02%    | 83.19% | 84.48% | 23.44%    | 33.47%   | 27.57%  | 70.12%
+
+BEST MODEL: Random Forest (highest F1, accuracy, ROC-AUC, toxic F1)
+
+================================================================================
+PART 7 — QUICK VIVA ANSWERS FOR THIS DOCUMENT
+================================================================================
+
+Q: What did EDA tell you about the dataset?
+A: Structure (223k rows, 11 cols), quality (no missing/duplicates), trend
+   (90/10 imbalance), relationships (sibling labels correlate with toxic →
+   must drop to prevent leakage).
+
+Q: What makes the dataset ML-ready after preprocessing?
+A: TF-IDF numeric features, leakage removed, outliers capped, encoded,
+   scaled, stratified 80/20 split, class weights applied.
+
+Q: What makes our models robust?
+A: Five ensemble models, hyperparameter tuning with 5-fold CV, regularization,
+   test-set evaluation, 87.24% accuracy with 74.28% ROC-AUC on unseen data.
+
+Q: Why Random Forest as best model?
+A: Highest F1 (87.12%), accuracy (87.24%), ROC-AUC (74.28%), and toxic F1
+   (31.84%) on quantitative test-set comparison of all five models.
+
+Q: Why not rely on accuracy alone?
+A: 90% of comments are non-toxic. Always predicting non-toxic gives 90%
+   accuracy with zero toxic detection. F1, toxic recall, and ROC-AUC are
+   essential for imbalanced classification.
+
+================================================================================
+END OF DOCUMENT
+================================================================================
