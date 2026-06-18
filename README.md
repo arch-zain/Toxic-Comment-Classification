@@ -37,13 +37,10 @@ This project builds a binary classifier to flag harmful user-generated text. The
 
 ```
 ML_project/
-├── ML_Project.ipynb                          # Main Colab notebook (source code)
-├── report.txt                                # Final project report
-├── Expected_Outcomes_and_Metrics_Explained.txt
-├── VIVA_PREPARATION_GUIDE.txt
-├── Project_requirements.txt                  # Extracted assignment brief
-├── Project.docx                              # Original assignment document
-└── README.md
+├── ML_Project.ipynb    # Main Colab notebook (source code)
+├── report.txt          # Final project report
+├── README.md
+└── .gitignore
 ```
 
 > **Note:** `dataset.csv` is **not** included in this repo (388 MB, exceeds GitHub's 100 MB limit). See [Dataset](#dataset) below.
@@ -109,8 +106,6 @@ TEST_SIZE = 0.2
 | File | Description |
 |------|-------------|
 | `report.txt` | Full project report (Introduction → Future Improvements) |
-| `Expected_Outcomes_and_Metrics_Explained.txt` | Definitions + project-specific metric explanations |
-| `VIVA_PREPARATION_GUIDE.txt` | Detailed viva Q&A and checklist |
 
 ## License
 
